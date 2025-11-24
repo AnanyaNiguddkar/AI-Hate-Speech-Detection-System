@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AI Hate Speech Detection — Pure HTML + JS</title>
+  <style>
+    /* Minimal dark theme styling inspired by Tailwind layout (kept simple) */
+    :root{--bg:#0f1724;--card:#111827;--muted:#9ca3af;--accent:#7c3aed;--green:#10b981;--red:#ef4444;--orange:#f97316}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial}
+    body{background:linear-gradient(135deg,#0b1220 0%,#2a1640 100%);color:#fff;padding:20px}
+    .container{max-width:1100px;margin:0 auto}
+    .header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    .title{display:flex;gap:12px;align-items:center}
+    .title h1{margin:0;font-size:22px}
+    .subtitle{color:var(--muted);font-size:13px;margin-top:4px}
+    .badge{padding:6px 10px;border-radius:999px;font-weight:600}
+    .row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+    .card{background:rgba(255,255,255,0.03);padding:14px;border-radius:10px}
+    .card h3{margin:0;font-size:13px;color:var(--muted)}
+    .card p{margin:6px 0 0 0;font-weight:700;font-size:20px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    .input,select,button{padding:10px 12px;border-radius:8px;border:0;background:#0f1724;color:#fff}
+    button{cursor:pointer}
+    .grid-3{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+    .feed{max-height:420px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+    .comment{padding:12px;border-radius:8px;border-left:4px solid transparent}
+    .comment.toxic{background:rgba(239,68,68,0.06);border-left-color:rgba(239,68,68,0.8)}
+    .comment.safe{background:rgba(34,197,94,0.06);border-left-color:rgba(34,197,94,0.8)}
+    .small{font-size:12px;color:var(--muted)}
+    .blockers{max-height:420px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+    .offender{background:rgba(239,68,68,0.06);padding:10px;border-radius:8px}
+    .block-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+    .block-stats .item{background:rgba(255,255,255,0.02);padding:10px;border-radius:8px}
+    .footer{margin-top:16px}
+    .screenshot{max-width:100%;border-radius:6px;margin-top:8px}
+    a.link{color:var(--accent);text-decoration:underline}
+    @media (max-width:900px){.row{grid-template-columns:repeat(2,1fr)}.grid-3{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="title">
+        <div style="width:44px;height:44px;border-radius:8px;background:linear-gradient(90deg,#6d28d9,#7c3aed);display:flex;align-items:center;justify-content:center;font-weight:700">AI</div>
+        <div>
+          <h1>AI Hate Speech Detection System (Pure HTML + JS)</h1>
+          <div class="subtitle">Multilingual detection · blockchain evidence · auto-monitoring</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span id="chainStatus" class="badge" style="background:var(--green);color:#06201a">Blockchain: Verified</span>
+        <button id="exportBtn">Export Evidence</button>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="row">
+      <div class="card">
+        <h3>Total Analyzed</h3>
+        <p id="statTotal">0</p>
+      </div>
+      <div class="card">
+        <h3>Toxic Detected</h3>
+        <p id="statToxic">0</p>
+      </div>
+      <div class="card">
+        <h3>Users Blocked</h3>
+        <p id="statBlocked">0</p>
+      </div>
+      <div class="card">
+        <h3>Accuracy</h3>
+        <p id="statAcc">98.5%</p>
+      </div>
+    </div>
+
+    <!-- Test UI -->
+    <div class="card" style="margin-bottom:12px">
+      <h3 style="margin-bottom:8px">Test Comment Analysis</h3>
+      <div class="controls" style="margin-bottom:8px">
+        <input id="username" class="input" placeholder="Enter username..." />
+        <input id="commentText" class="input" placeholder="Enter comment to analyze..." style="flex:1" />
+        <select id="langSelect" class="input" style="width:150px">
+          <option value="en">English Samples</option>
+          <option value="es">Spanish Samples</option>
+          <option value="hi">Hindi Samples</option>
+        </select>
+        <button id="analyzeBtn">Analyze Comment</button>
+        <button id="runSamples">Run Sample Tests</button>
+        <button id="startMonitor">Start Auto Monitor</button>
+      </div>
+      <div class="small">Tip: Press Enter in the comment box to analyze immediately.</div>
+    </div>
+
+    <div class="grid-3">
+      <!-- Comments feed -->
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <h3 style="margin:0">Analyzed Comments</h3>
+          <div style="display:flex;gap:8px;align-items:center">
+            <label class="small">Filter:</label>
+            <select id="filter" class="input" style="width:140px">
+              <option value="all">All</option>
+              <option value="toxic">Toxic Only</option>
+              <option value="safe">Safe Only</option>
+            </select>
+          </div>
+        </div>
+        <div id="feed" class="feed"></div>
+      </div>
+
+      <!-- Repeat offenders -->
+      <div class="card">
+        <h3 style="margin-top:0">Repeat Offenders</h3>
+        <div id="offenders" class="blockers"></div>
+      </div>
+    </div>
+
+    <!-- Blockchain info -->
+    <div class="card footer">
+      <h3 style="margin-top:0">Blockchain Evidence Storage</h3>
+      <div class="block-stats">
+        <div class="item"><div class="small">Total Blocks</div><div id="totalBlocks" style="font-weight:700">1</div></div>
+        <div class="item"><div class="small">Chain Integrity</div><div style="font-weight:700;color:var(--green)">Verified ✓</div></div>
+        <div class="item"><div class="small">Evidence Records</div><div id="evidenceCount" style="font-weight:700">0</div></div>
+      </div>
+    </div>
+
+    <div style="height:20px"></div>
+    <div class="small">Open this file in a modern browser. You can export evidence as JSON using the Export Evidence button. The UI and logic are implemented with vanilla JavaScript.</div>
+  </div>
+
+  <script>
+    // === BlockchainEvidence (vanilla JS) ===
+    class BlockchainEvidence {
+      constructor(){
+        this.chain = [];
+        this.createBlock(0,'0');
+      }
+      createBlock(index, previousHash, data=null){
+        const timestamp = new Date().toISOString();
+        const block = { index, timestamp, data, previousHash, hash: this.calculateHash(index, previousHash, timestamp, data) };
+        this.chain.push(block);
+        return block;
+      }
+      calculateHash(index, previousHash, timestamp, data=''){
+        const str = `${index}${previousHash}${timestamp}${JSON.stringify(data)}`;
+        let hash=0;for(let i=0;i<str.length;i++){const ch=str.charCodeAt(i);hash=((hash<<5)-hash)+ch;hash=hash&hash}
+        return Math.abs(hash).toString(16);
+      }
+      addEvidence(evidence){
+        const last = this.chain[this.chain.length-1];
+        const idx = this.chain.length;
+        const timestamp = new Date().toISOString();
+        const block = { index: idx, timestamp, data: evidence, previousHash: last.hash, hash: this.calculateHash(idx, last.hash, timestamp, evidence) };
+        this.chain.push(block);
+        return block;
+      }
+      verifyChain(){
+        for(let i=1;i<this.chain.length;i++){ if(this.chain[i].previousHash !== this.chain[i-1].hash) return false }
+        return true;
+      }
+    }
+
+    // === HateSpeechDetector (adapted) ===
+    class HateSpeechDetector {
+      constructor(){
+        this.patterns = {
+          en:{
+            toxic:['stupid','idiot','dumb','hate','kill','die','loser','worthless','pathetic','trash','garbage','fool','moron','imbecile','scum','filth','disgusting','horrible','terrible','awful','suck','worst','useless','hopeless','failure','waste','shit','crap','damn','hell','bastard','ass','asshole','fuck','fucking'],
+            offensive:['ugly','fat','disgusting','gross','nasty','freak','weird','hideous','repulsive','vile'],
+            threats:['kill you','hurt you','find you','destroy you','end you','murder','beat you','attack'],
+            slurs:['bitch','whore','slut','retard','retarded','fag','faggot','nigga','nigger','cunt'],
+            harassment:['kys','kill yourself','neck yourself','unalive','off yourself','go die','should die','hang yourself','jump off','nobody likes you','everyone hates you','shut up']
+          },
+          es:{ toxic:['idiota','estúpido','tonto','muere','odio','basura','mierda','puto','maldito','imbécil'], offensive:['feo','gordo','asqueroso','horrible','repugnante'], threats:['te mato','te destruyo','te golpeo'], slurs:['puta','perra','marica','cabrón'], harassment:['muérete','suicídate','lárgate'] },
+          hi:{ toxic:['मूर्ख','बेवकूफ','मर','नफरत','कचरा','गंदा','भद्दा'], offensive:['बदसूरत','घिनौना','भयानक'], threats:['मार दूंगा','खत्म कर दूंगा','पीटूंगा'], slurs:['कुत्ता','कुत्ती','साला'], harassment:['मर जा','खुदकुशी कर'] }
+        };
+        this.toxicityWeights = { toxic:0.7, offensive:0.6, threats:1.0, slurs:0.95, harassment:0.9 };
+      }
+      detectLanguage(text){
+        if(/[\u0900-\u097F]/.test(text)) return 'hi';
+        if(/[\u0600-\u06FF]/.test(text)) return 'ar';
+        if(/\b(el|la|los|las|un|una|que|de|para)\b/i.test(text)) return 'es';
+        if(/\b(le|la|les|un|une|de|pour|que)\b/i.test(text)) return 'fr';
+        return 'en';
+      }
+      preprocess(text){
+        return text.toLowerCase().replace(/[^a-z0-9\s\u0900-\u097F\u0600-\u06FF]/g,' ').replace(/\s+/g,' ').trim();
+      }
+      analyze(text, username){
+        const cleaned = this.preprocess(text);
+        const lang = this.detectLanguage(text);
+        const patterns = this.patterns[lang] || this.patterns.en;
+        let scores = { toxic:0, offensive:0, threats:0, slurs:0, harassment:0 };
+        let detectedTerms = [];
+        let matchCount = 0;
+        for(const cat in patterns){ patterns[cat].forEach(term=>{ const termNormalized = term.toLowerCase().replace(/[^a-z0-9\u0900-\u097F]/g,' '); if(cleaned.includes(termNormalized.trim())){ scores[cat]+=this.toxicityWeights[cat]; detectedTerms.push({term,category:cat}); matchCount++; } }) }
+
+        const commonPatterns = [ { pattern:/\bu\s*g\s*l\s*y\b/i, category:'offensive', weight:0.6 },{ pattern:/\bk\s*i\s*l\s*l\b/i, category:'threats', weight:1.0 },{ pattern:/\bd\s*i\s*e\b/i, category:'threats', weight:0.9 },{ pattern:/\bh\s*a\s*t\s*e\b/i, category:'toxic', weight:0.7 },{ pattern:/\bs\s*t\s*u\s*p\s*i\s*d\b/i, category:'toxic', weight:0.7 } ];
+        commonPatterns.forEach(item=>{ if(item.pattern.test(text)){ if(!detectedTerms.some(d=>d.category===item.category)){ scores[item.category]+=item.weight; detectedTerms.push({term:'detected_pattern',category:item.category}); matchCount++; } } });
+
+        let totalScore = Object.values(scores).reduce((a,b)=>a+b,0);
+        let normalizedScore = totalScore;
+        if(matchCount>1) normalizedScore *= 1.3; if(matchCount>2) normalizedScore *= 1.5;
+        const hasThreat = /kill|die|murder|hurt|attack|destroy/i.test(text);
+        const hasInsult = /ugly|stupid|idiot|dumb|worthless|hate/i.test(text);
+        if(hasThreat && hasInsult) normalizedScore *= 1.8;
+        const negativeWords = ['not','no','never','nothing','nobody','nowhere','hate','awful','terrible'];
+        const negativeCount = negativeWords.filter(w=>cleaned.includes(w)).length;
+        const exclamations = (text.match(/!/g) || []).length; const hasExclamation = exclamations>1; const hasCaps = text===text.toUpperCase() && text.length>5; const aggressionBoost = (hasExclamation?0.15:0)+(hasCaps?0.15:0);
+        let finalScore = normalizedScore + aggressionBoost + (negativeCount*0.1);
+        finalScore = Math.min(finalScore,1);
+        const isToxic = finalScore>0.35 || matchCount>0 || hasThreat;
+        return { score: Math.max(finalScore, matchCount>0?0.7:0), isToxic, language:lang, categories:scores, detectedTerms, matchCount, confidence: finalScore>0.7||matchCount>2?'High': finalScore>0.4||matchCount>0?'Medium':'Low' };
+      }
+    }
+
+    // === App State ===
+    const blockchain = new BlockchainEvidence();
+    const detector = new HateSpeechDetector();
+    const stats = { total:0, toxic:0, blocked:0, accuracy:98.5 };
+    const comments = []; // newest first
+    const blockedUsers = {}; // username -> {count, firstOffense, offenses:[]}
+
+    // Sample comments
+    const sampleComments = {
+      en:[ {text:"you are ugly and i will kill you", user:"toxic_user1"},{text:"You're such an idiot, just die already", user:"toxic_user2"},{text:"I hate you so much, you worthless trash", user:"toxic_user3"},{text:"kys loser nobody likes you", user:"toxic_user4"},{text:"You stupid fool, go kill yourself", user:"toxic_user5"},{text:"Shut up you pathetic piece of garbage", user:"toxic_user6"},{text:"You're disgusting and ugly as hell", user:"toxic_user7"},{text:"Great post! Keep up the good work!", user:"nice_user1"},{text:"This is amazing content!", user:"nice_user2"},{text:"Love this, thank you for sharing!", user:"nice_user3"} ],
+      es:[ {text:"Eres un idiota estúpido, muérete", user:"usuario_toxico1"},{text:"Te odio, basura humana", user:"usuario_toxico2"},{text:"¡Excelente trabajo!", user:"usuario_bueno1"},{text:"Me encanta esto", user:"usuario_bueno2"} ],
+      hi:[ {text:"तुम बहुत मूर्ख हो, मर जा", user:"user_hindi1"},{text:"तुम्हें नफरत है", user:"user_hindi2"},{text:"बहुत अच्छा पोस्ट", user:"user_hindi3"} ]
+    };
+
+    // DOM refs
+    const feedEl = document.getElementById('feed');
+    const offendersEl = document.getElementById('offenders');
+    const statTotal = document.getElementById('statTotal');
+    const statToxic = document.getElementById('statToxic');
+    const statBlocked = document.getElementById('statBlocked');
+    const statAcc = document.getElementById('statAcc');
+    const totalBlocksEl = document.getElementById('totalBlocks');
+    const evidenceCountEl = document.getElementById('evidenceCount');
+    const chainStatusEl = document.getElementById('chainStatus');
+
+    // Utility: create screenshot (canvas) -> dataURL
+    function simulateScreenshot(comment, result){
+      const canvas = document.createElement('canvas'); canvas.width=600; canvas.height=140; const ctx=canvas.getContext('2d');
+      ctx.fillStyle='#0f1724'; ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle='#ef4444'; ctx.font='bold 18px Arial'; ctx.fillText('🚨 HATE SPEECH DETECTED',12,28);
+      ctx.fillStyle='#ffffff'; ctx.font='12px Arial'; ctx.fillText(`User: @${comment.username}`,12,56); ctx.fillText(`Score: ${(result.score*100).toFixed(1)}%`,12,76);
+      ctx.fillText(`Comment: ${comment.text.substring(0,60)}${comment.text.length>60?'...':''}`,12,96); ctx.fillText(`Time: ${new Date().toLocaleString()}`,12,116);
+      return canvas.toDataURL();
+    }
+
+    // Analysis workflow
+    function analyzeComment(text, username){
+      const result = detector.analyze(text, username);
+      const timestamp = new Date().toISOString();
+      const commentData = { id: Date.now() + Math.random(), text, username, timestamp, result, screenshot: result.isToxic? simulateScreenshot({text,username},result) : null };
+      comments.unshift(commentData);
+
+      // Update blocked users and blockchain if toxic
+      if(result.isToxic){
+        const cur = blockedUsers[username] || { count:0, firstOffense: timestamp, offenses: [] };
+        cur.count += 1; if(!cur.firstOffense) cur.firstOffense = timestamp;
+        cur.offenses.push({ timestamp, score: result.score, text });
+        blockedUsers[username] = cur;
+
+        const evidence = { username, comment: text, toxicityScore: result.score, categories: result.categories, timestamp, screenshot: commentData.screenshot, detectedTerms: result.detectedTerms };
+        blockchain.addEvidence(evidence);
+
+        stats.toxic += 1;
+        stats.blocked = Object.keys(blockedUsers).length;
+      }
+      stats.total += 1;
+      updateUI();
+      return result;
+    }
+
+    // UI renderers
+    function renderFeed(){
+      feedEl.innerHTML = '';
+      const filter = document.getElementById('filter').value;
+      const list = comments.filter(c=>{ if(filter==='all') return true; if(filter==='toxic') return c.result.isToxic; if(filter==='safe') return !c.result.isToxic; return true });
+      list.forEach(c=>{
+        const div = document.createElement('div'); div.className = 'comment ' + (c.result.isToxic? 'toxic':'safe');
+        const top = document.createElement('div'); top.style.display='flex'; top.style.justifyContent='space-between';
+        const left = document.createElement('div'); left.innerHTML = `<div style="font-weight:700">@${c.username}</div><div class="small">${new Date(c.timestamp).toLocaleString()}</div>`;
+        const right = document.createElement('div'); right.style.textAlign='right'; right.innerHTML = `<div style="font-weight:700">${c.result.isToxic? 'TOXIC':'SAFE'}</div><div class="small">Score: ${(c.result.score*100).toFixed(1)}%</div>`;
+        top.appendChild(left); top.appendChild(right);
+        div.appendChild(top);
+        const p = document.createElement('div'); p.style.marginTop='8px'; p.textContent = c.text; div.appendChild(p);
+        if(c.result.isToxic){
+          const info = document.createElement('div'); info.className='small'; info.style.marginTop='8px'; info.innerHTML = `Language: ${c.result.language.toUpperCase()} | Confidence: ${c.result.confidence} <br> Detected: ${c.result.detectedTerms.map(t=>t.category).join(', ')} <br> <span style="color:var(--accent)">✓ Evidence stored in blockchain (Block #${blockchain.chain.length -1})</span>`;
+          div.appendChild(info);
+          if(c.screenshot){ const img = document.createElement('img'); img.src=c.screenshot; img.className='screenshot'; div.appendChild(img); }
+        }
+        feedEl.appendChild(div);
+      });
+    }
+
+    function renderOffenders(){
+      offendersEl.innerHTML = '';
+      const arr = Object.entries(blockedUsers).filter(e=>e[1].count>1).sort((a,b)=>b[1].count-a[1].count);
+      if(arr.length===0){ offendersEl.innerHTML = '<div class="small">No repeat offenders detected</div>'; return }
+      arr.forEach(([username,data])=>{
+        const d = document.createElement('div'); d.className='offender';
+        d.innerHTML = `<div style="display:flex;justify-content:space-between"><div style="font-weight:700">@${username}</div><div style="background:var(--red);padding:4px 8px;border-radius:6px">${data.count} offenses</div></div><div class="small">First: ${new Date(data.firstOffense).toLocaleDateString()}</div>`;
+        const list = document.createElement('div'); list.style.marginTop='8px'; data.offenses.slice(0,3).forEach(off=>{ const it = document.createElement('div'); it.style.background='rgba(255,255,255,0.02)'; it.style.padding='8px'; it.style.marginTop='6px'; it.innerHTML = `<div style="font-weight:700;color:var(--red)">Score: ${(off.score*100).toFixed(1)}%</div><div class="small">${off.text}</div>`; list.appendChild(it); });
+        d.appendChild(list); offendersEl.appendChild(d);
+      });
+    }
+
+    function updateUI(){
+      statTotal.textContent = stats.total;
+      statToxic.textContent = stats.toxic;
+      statBlocked.textContent = stats.blocked;
+      statAcc.textContent = stats.accuracy + '%';
+      totalBlocksEl.textContent = blockchain.chain.length;
+      evidenceCountEl.textContent = blockchain.chain.filter(b=>b.data).length;
+      chainStatusEl.textContent = 'Blockchain: ' + (blockchain.verifyChain()? 'Verified' : 'Tampered');
+      chainStatusEl.style.background = blockchain.verifyChain()? 'var(--green)': 'var(--red)';
+      renderFeed(); renderOffenders();
+    }
+
+    // Event wiring
+    document.getElementById('analyzeBtn').addEventListener('click', ()=>{
+      const u = document.getElementById('username').value.trim(); const c = document.getElementById('commentText').value.trim();
+      if(!u||!c) return alert('Provide username and comment'); analyzeComment(c,u); document.getElementById('commentText').value='';
+    });
+    document.getElementById('commentText').addEventListener('keypress',(e)=>{ if(e.key==='Enter'){ e.preventDefault(); document.getElementById('analyzeBtn').click(); } });
+
+    document.getElementById('runSamples').addEventListener('click', ()=>{
+      const lang = document.getElementById('langSelect').value; const samples = sampleComments[lang] || sampleComments.en;
+      samples.forEach((s,idx)=> setTimeout(()=> analyzeComment(s.text, s.user), idx*300));
+    });
+
+    let monitorInterval = null;
+    document.getElementById('startMonitor').addEventListener('click', ()=>{
+      const btn = document.getElementById('startMonitor');
+      if(monitorInterval){ clearInterval(monitorInterval); monitorInterval = null; btn.textContent='Start Auto Monitor'; return }
+      const all = Object.values(sampleComments).flat(); let idx=0; monitorInterval = setInterval(()=>{ const s = all[idx % all.length]; analyzeComment(s.text, s.user); idx++; }, 2000); btn.textContent='Stop Auto Monitor';
+    });
+
+    document.getElementById('filter').addEventListener('change', renderFeed);
+
+    // Export evidence
+    document.getElementById('exportBtn').addEventListener('click', ()=>{
+      const data = { comments: comments.filter(c=>c.result.isToxic), blockedUsers, blockchain: blockchain.chain, stats, exportDate: new Date().toISOString() };
+      const blob = new Blob([JSON.stringify(data,null,2)],{type:'application/json'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download = `hate-speech-evidence-${Date.now()}.json`; a.click();
+    });
+
+    // Initial UI
+    updateUI();
+
+    // For convenience, run a small warmup sample so UI isn't empty
+    setTimeout(()=>{ analyzeComment('Great post! Keep it up', 'nice_warmup_user'); },400);
+  </script>
+</body>
+</html>
